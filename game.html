@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+  <title>Juego AR de Matemáticas</title>
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js/aframe/build/aframe-ar.js"></script>
+  <style>
+    body, html { margin:0; height:100%; font-family: Arial, sans-serif; }
+    #ui { position: absolute; left: 8px; right:8px; bottom: 12px; display:flex; gap:8px; justify-content:center; z-index:10; }
+    .btn { padding:12px 16px; border-radius:8px; border: none; font-size:18px; background: rgba(255,255,255,0.95); box-shadow:0 2px 6px rgba(0,0,0,0.25); }
+    #score { position:absolute; top:10px; left:10px; background:rgba(255,255,255,0.9); padding:8px 10px; border-radius:8px; font-weight:700; z-index:10; }
+    #hint { position:absolute; top:10px; right:10px; background:rgba(255,255,255,0.9); padding:8px 10px; border-radius:8px; z-index:10; }
+  </style>
+</head>
+<body>
+  <div id="score">Puntaje: 0</div>
+  <div id="hint">Apunta el marcador HIRo (cuadro) y acércalo</div>
+
+  <div id="ui">
+    <button class="btn" id="opt0">-</button>
+    <button class="btn" id="opt1">-</button>
+    <button class="btn" id="opt2">-</button>
+  </div>
+
+  <!-- A-Frame + AR.js scene -->
+  <a-scene embedded arjs='sourceType: webcam; debugUIEnabled: false;'>
+    <!-- Marker (usa el preset hiro) -->
+    <a-marker preset="hiro" id="marker">
+      <!-- 3D panel that shows the question -->
+      <a-entity id="panel" position="0 0 0">
+        <a-box id="box" position="0 0.5 0" depth="0.05" height="0.8" width="1.6" opacity="0.9"></a-box>
+        <a-entity id="questionText" position="0 0.9 0.03" rotation="0 0 0" text="value: Cargando...; align: center; width: 2"></a-entity>
+        <a-entity id="feedback" position="0 0.2 0.03" text="value: ; align: center; width: 2; color: #00ff00"></a-entity>
+      </a-entity>
+    </a-marker>
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    // Juego: genera preguntas sencillas de suma/resta/multiplicación (niveles básicos)
+    const scoreEl = document.getElementById('score');
+    const qText = document.getElementById('questionText');
+    const feedback = document.getElementById('feedback');
+    const opts = [document.getElementById('opt0'), document.getElementById('opt1'), document.getElementById('opt2')];
+
+    let score = 0;
+    let currentAnswer = null;
+
+    function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a }
+
+    function newQuestion(){
+      // dificultad escalable por puntaje
+      const level = Math.min(4, Math.floor(score/5)+1);
+      let a,b,op,ans;
+      if(level<=2){ a=randInt(1,12); b=randInt(1,12); op = Math.random()>0.5?'+':'-'; }
+      else { a=randInt(2,12); b=randInt(2,12); op = Math.random()>0.4?'*':(Math.random()>0.5?'+':'-'); }
+      if(op=='+') ans=a+b;
+      if(op=='-') ans=a-b;
+      if(op=='*') ans=a*b;
+      currentAnswer = ans;
+      qText.setAttribute('text','value: '+a+' '+op+' '+b+' = ?; align: center; width: 2');
+      feedback.setAttribute('text','value: ; align: center; width: 2');
+
+      // distribuir opciones
+      const wrong1 = ans + (Math.random()>0.5? randInt(1,4): -randInt(1,4));
+      const wrong2 = ans + (Math.random()>0.5? randInt(2,6): -randInt(2,6));
+      const arr = [ans, wrong1, wrong2];
+      // shuffle
+      for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]] }
+      for(let i=0;i<3;i++){ opts[i].textContent = arr[i]; opts[i].dataset.val = arr[i]; }
+    }
+
+    function showFeedback(correct){
+      if(correct){ feedback.setAttribute('text','value: ¡Correcto! +1; align:center; width:2; color: #00aa00'); }
+      else { feedback.setAttribute('text','value: Incorrecto; align:center; width:2; color: #ff3333'); }
+      setTimeout(()=>{ feedback.setAttribute('text','value: ; align:center; width:2; color: #00ff00') },1000);
+    }
+
+    opts.forEach(btn=> btn.addEventListener('click', ()=>{
+      const val = Number(btn.dataset.val);
+      const correct = val === currentAnswer;
+      if(correct){ score += 1; }
+      else { score = Math.max(0, score-1); }
+      scoreEl.textContent = 'Puntaje: '+score;
+      showFeedback(correct);
+      newQuestion();
+    }))
+
+    // inicia el juego cuando se detecte el marcador
+    const marker = document.getElementById('marker');
+    marker.addEventListener('markerFound', ()=>{
+      document.getElementById('hint').style.display='none';
+      newQuestion();
+    })
+    marker.addEventListener('markerLost', ()=>{
+      document.getElementById('hint').style.display='block';
+    })
+
+    // si el dispositivo no tiene cámara o no soporta ar.js, el usuario puede jugar igualmente (sin AR)
+    // mostramos el panel 2D sobre la página
+    setTimeout(()=>{
+      const hasCam = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+      if(!hasCam) {
+        document.getElementById('hint').textContent = 'Tu navegador no da acceso a cámara — juega sin AR.';
+        // reveal panel by setting qText manually
+        newQuestion();
+      }
+    },1500);
+  </script>
+</body>
+</html>
